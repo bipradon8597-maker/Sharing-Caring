@@ -1,0 +1,239 @@
+{
+  "entities": {
+    "UserDirectory": {
+      "title": "UserDirectory",
+      "description": "Public minimal display identity for a Sharing Caring user without PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Owner-only private profile storing email and vault fingerprint.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "defaultAutoDownload": { "type": "boolean" },
+        "vaultFingerprint": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "defaultAutoDownload", "vaultFingerprint", "createdAt", "updatedAt"]
+    },
+    "UserDevice": {
+      "title": "UserDevice",
+      "description": "A registered device belonging to a user with its ECDH P-256 public key.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "deviceType": { "type": "string", "enum": ["desktop", "laptop", "tablet", "phone"] },
+        "publicKeyJwk": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "fingerprint": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "autoDownload": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "lastSeenAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "name", "deviceType", "publicKeyJwk", "fingerprint", "autoDownload", "createdAt", "lastSeenAt"]
+    },
+    "CloudItem": {
+      "title": "CloudItem",
+      "description": "Metadata envelope for an end-to-end encrypted item in Receiving Cloud or Preserve Cloud.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cloudType": { "type": "string", "enum": ["receiving", "preserve"] },
+        "itemType": { "type": "string", "enum": ["file", "text", "audio", "video", "location", "photo"] },
+        "encryptedMeta": { "type": "string", "minLength": 1, "maxLength": 16384 },
+        "metaIv": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "wrappedKey": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "keyAlgorithm": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderDeviceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderPublicKeyJwk": { "type": "string", "maxLength": 1024 },
+        "sizeBytes": { "type": "number" },
+        "chunkCount": { "type": "number" },
+        "autoDownloaded": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "cloudType", "itemType", "encryptedMeta", "metaIv", "wrappedKey", "keyAlgorithm", "senderUid", "senderDeviceId", "sizeBytes", "chunkCount", "autoDownloaded", "createdAt", "updatedAt"]
+    },
+    "EncryptedChunk": {
+      "title": "EncryptedChunk",
+      "description": "An AES-256-GCM encrypted payload chunk stored under a CloudItem, Transfer, or SharedItem.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "parentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "index": { "type": "number" },
+        "iv": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "ciphertext": { "type": "string", "minLength": 1, "maxLength": 650000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "parentId", "ownerUid", "index", "iv", "ciphertext", "createdAt"]
+    },
+    "PairedDevice": {
+      "title": "PairedDevice",
+      "description": "A persistent bidirectional pairing between two devices with auto-download setting.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "initiatorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "initiatorDeviceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "initiatorDeviceName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "initiatorPublicKeyJwk": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "peerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "peerDeviceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "peerDeviceName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "peerPublicKeyJwk": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "autoDownloadEnabled": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["pending", "paired", "revoked"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "initiatorUid", "initiatorDeviceId", "initiatorDeviceName", "initiatorPublicKeyJwk", "peerUid", "peerDeviceId", "peerDeviceName", "peerPublicKeyJwk", "autoDownloadEnabled", "status", "createdAt", "updatedAt"]
+    },
+    "EncryptedTransfer": {
+      "title": "EncryptedTransfer",
+      "description": "An encrypted envelope queued for another user or device so it persists when their app is closed.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderDeviceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderDeviceName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "senderPublicKeyJwk": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientDeviceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemType": { "type": "string", "enum": ["file", "text", "audio", "video", "location", "photo"] },
+        "encryptedMeta": { "type": "string", "minLength": 1, "maxLength": 16384 },
+        "metaIv": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "wrappedKey": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "sizeBytes": { "type": "number" },
+        "chunkCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["queued", "delivered", "claimed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "senderUid", "senderDeviceId", "senderDeviceName", "senderPublicKeyJwk", "recipientUid", "recipientDeviceId", "itemType", "encryptedMeta", "metaIv", "wrappedKey", "sizeBytes", "chunkCount", "status", "createdAt", "updatedAt"]
+    },
+    "CloudShare": {
+      "title": "CloudShare",
+      "description": "A shared Receiving Cloud, Preserve Cloud, or combined cloud snapshot shared with another device.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerDeviceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerDeviceName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ownerPublicKeyJwk": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "cloudType": { "type": "string", "enum": ["receiving", "preserve", "both"] },
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "recipientUid": { "type": "string", "maxLength": 128 },
+        "itemCount": { "type": "number" },
+        "totalBytes": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "revoked"] },
+        "shareMode": { "type": "string", "enum": ["direct", "link"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "ownerDeviceId", "ownerDeviceName", "ownerPublicKeyJwk", "cloudType", "label", "recipientUid", "itemCount", "totalBytes", "status", "shareMode", "createdAt", "updatedAt"]
+    },
+    "SharedItem": {
+      "title": "SharedItem",
+      "description": "An encrypted item snapshot inside a CloudShare.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shareId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientUid": { "type": "string", "maxLength": 128 },
+        "cloudType": { "type": "string", "enum": ["receiving", "preserve"] },
+        "itemType": { "type": "string", "enum": ["file", "text", "audio", "video", "location", "photo"] },
+        "encryptedMeta": { "type": "string", "minLength": 1, "maxLength": 16384 },
+        "metaIv": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "wrappedKey": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "sizeBytes": { "type": "number" },
+        "chunkCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shareId", "ownerUid", "recipientUid", "cloudType", "itemType", "encryptedMeta", "metaIv", "wrappedKey", "sizeBytes", "chunkCount", "createdAt"]
+    },
+    "PairingCode": {
+      "title": "PairingCode",
+      "description": "Short-lived 6-digit pairing handshake record containing only public device identity.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 6, "maxLength": 6, "pattern": "^[0-9]{6}$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deviceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deviceName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "deviceType": { "type": "string", "enum": ["desktop", "laptop", "tablet", "phone"] },
+        "publicKeyJwk": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "ownerUid", "deviceId", "deviceName", "deviceType", "publicKeyJwk", "createdAt", "expiresAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserDirectory" },
+      "description": "Minimal public user entry without PII."
+    },
+    "/users/{userId}/private/{profileId}": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "Owner-only private profile document."
+    },
+    "/users/{userId}/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/UserDevice" },
+      "description": "User's registered Sharing Caring devices and ECDH public keys."
+    },
+    "/users/{userId}/cloudItems/{itemId}": {
+      "schema": { "$ref": "#/entities/CloudItem" },
+      "description": "Permanent encrypted items for Receiving Cloud and Preserve Cloud."
+    },
+    "/users/{userId}/cloudItems/{itemId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/EncryptedChunk" },
+      "description": "Encrypted binary chunks belonging to a CloudItem."
+    },
+    "/pairedDevices/{pairId}": {
+      "schema": { "$ref": "#/entities/PairedDevice" },
+      "description": "Persistent pairings between two devices."
+    },
+    "/transfers/{transferId}": {
+      "schema": { "$ref": "#/entities/EncryptedTransfer" },
+      "description": "Cross-device encrypted transfer queue."
+    },
+    "/transfers/{transferId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/EncryptedChunk" },
+      "description": "Encrypted chunks for an EncryptedTransfer."
+    },
+    "/cloudShares/{shareId}": {
+      "schema": { "$ref": "#/entities/CloudShare" },
+      "description": "Shared cloud containers for Receiving/Preserve Cloud sharing."
+    },
+    "/cloudShares/{shareId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/SharedItem" },
+      "description": "Encrypted item snapshots inside a CloudShare."
+    },
+    "/cloudShares/{shareId}/items/{itemId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/EncryptedChunk" },
+      "description": "Encrypted chunks belonging to a SharedItem."
+    },
+    "/pairingCodes/{code}": {
+      "schema": { "$ref": "#/entities/PairingCode" },
+      "description": "6-digit device pairing lookup codes."
+    }
+  }
+}

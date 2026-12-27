@@ -1,0 +1,6 @@
+{
+  "name": "Sharing Caring",
+  "description": "End-to-end encrypted cross-device sharing for files, text, audio, video, location, and photos with permanent Receiving Cloud and Preserve Cloud storage, nearby discovery, pairing, auto-download, and drag-and-drop everywhere.",
+  "requestFramePermissions": ["camera", "microphone", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

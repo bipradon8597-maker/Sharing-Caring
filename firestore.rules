@@ -1,0 +1,457 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net — default deny all paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ─── Hardened Global Primitives ─────────────────────────────────────────
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidPairingCode(code) {
+      return code is string && code.size() == 6 && code.matches('^[0-9]{6}$');
+    }
+
+    function isOwnerUid(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidItemType(t) {
+      return t in ['file', 'text', 'audio', 'video', 'location', 'photo'];
+    }
+
+    function isValidCloudType(t) {
+      return t in ['receiving', 'preserve'];
+    }
+
+    function isValidShareCloudType(t) {
+      return t in ['receiving', 'preserve', 'both'];
+    }
+
+    function isValidDeviceType(t) {
+      return t in ['desktop', 'laptop', 'tablet', 'phone'];
+    }
+
+    // ─── Validation Blueprints (called on BOTH create and update) ───────────
+    function isValidUserDirectory(data, userId) {
+      return data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateProfile(data, userId) {
+      return data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() <= 200
+        && data.defaultAutoDownload is bool
+        && data.vaultFingerprint is string && data.vaultFingerprint.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserDevice(data, userId, deviceId) {
+      return data.id is string && data.id == deviceId && isValidId(data.id)
+        && data.ownerUid is string && data.ownerUid == userId && isValidId(data.ownerUid)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.deviceType is string && isValidDeviceType(data.deviceType)
+        && data.publicKeyJwk is string && data.publicKeyJwk.size() >= 1 && data.publicKeyJwk.size() <= 1024
+        && data.fingerprint is string && data.fingerprint.size() >= 1 && data.fingerprint.size() <= 128
+        && data.autoDownload is bool
+        && data.createdAt is timestamp
+        && data.lastSeenAt is timestamp;
+    }
+
+    function isValidCloudItem(data, userId, itemId) {
+      return data.id is string && data.id == itemId && isValidId(data.id)
+        && data.ownerUid is string && data.ownerUid == userId && isValidId(data.ownerUid)
+        && data.cloudType is string && isValidCloudType(data.cloudType)
+        && data.itemType is string && isValidItemType(data.itemType)
+        && data.encryptedMeta is string && data.encryptedMeta.size() >= 1 && data.encryptedMeta.size() <= 16384
+        && data.metaIv is string && data.metaIv.size() >= 1 && data.metaIv.size() <= 64
+        && data.wrappedKey is string && data.wrappedKey.size() >= 1 && data.wrappedKey.size() <= 1024
+        && data.keyAlgorithm is string && data.keyAlgorithm.size() >= 1 && data.keyAlgorithm.size() <= 64
+        && data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128
+        && data.senderDeviceId is string && data.senderDeviceId.size() >= 1 && data.senderDeviceId.size() <= 128
+        && (!('senderPublicKeyJwk' in data) || (data.senderPublicKeyJwk is string && data.senderPublicKeyJwk.size() <= 1024))
+        && data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 5368709120
+        && data.chunkCount is number && data.chunkCount >= 1 && data.chunkCount <= 200
+        && data.autoDownloaded is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChunk(data, parentId, chunkId) {
+      return data.id is string && data.id == chunkId && isValidId(data.id)
+        && data.parentId is string && data.parentId == parentId && isValidId(data.parentId)
+        && data.ownerUid is string && isValidId(data.ownerUid)
+        && data.index is number && data.index >= 0 && data.index <= 200
+        && data.iv is string && data.iv.size() >= 1 && data.iv.size() <= 64
+        && data.ciphertext is string && data.ciphertext.size() >= 1 && data.ciphertext.size() <= 650000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPairedDevice(data, pairId) {
+      return data.id is string && data.id == pairId && isValidId(data.id)
+        && data.initiatorUid is string && isValidId(data.initiatorUid)
+        && data.initiatorDeviceId is string && isValidId(data.initiatorDeviceId)
+        && data.initiatorDeviceName is string && data.initiatorDeviceName.size() >= 1 && data.initiatorDeviceName.size() <= 80
+        && data.initiatorPublicKeyJwk is string && data.initiatorPublicKeyJwk.size() >= 1 && data.initiatorPublicKeyJwk.size() <= 1024
+        && data.peerUid is string && isValidId(data.peerUid)
+        && data.peerDeviceId is string && isValidId(data.peerDeviceId)
+        && data.peerDeviceName is string && data.peerDeviceName.size() >= 1 && data.peerDeviceName.size() <= 80
+        && data.peerPublicKeyJwk is string && data.peerPublicKeyJwk.size() >= 1 && data.peerPublicKeyJwk.size() <= 1024
+        && data.autoDownloadEnabled is bool
+        && data.status is string && data.status in ['pending', 'paired', 'revoked']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransfer(data, transferId) {
+      return data.id is string && data.id == transferId && isValidId(data.id)
+        && data.senderUid is string && isValidId(data.senderUid)
+        && data.senderDeviceId is string && isValidId(data.senderDeviceId)
+        && data.senderDeviceName is string && data.senderDeviceName.size() >= 1 && data.senderDeviceName.size() <= 80
+        && data.senderPublicKeyJwk is string && data.senderPublicKeyJwk.size() >= 1 && data.senderPublicKeyJwk.size() <= 1024
+        && data.recipientUid is string && isValidId(data.recipientUid)
+        && data.recipientDeviceId is string && isValidId(data.recipientDeviceId)
+        && data.itemType is string && isValidItemType(data.itemType)
+        && data.encryptedMeta is string && data.encryptedMeta.size() >= 1 && data.encryptedMeta.size() <= 16384
+        && data.metaIv is string && data.metaIv.size() >= 1 && data.metaIv.size() <= 64
+        && data.wrappedKey is string && data.wrappedKey.size() >= 1 && data.wrappedKey.size() <= 1024
+        && data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 5368709120
+        && data.chunkCount is number && data.chunkCount >= 1 && data.chunkCount <= 200
+        && data.status is string && data.status in ['queued', 'delivered', 'claimed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudShare(data, shareId) {
+      return data.id is string && data.id == shareId && isValidId(data.id)
+        && data.ownerUid is string && isValidId(data.ownerUid)
+        && data.ownerDeviceId is string && isValidId(data.ownerDeviceId)
+        && data.ownerDeviceName is string && data.ownerDeviceName.size() >= 1 && data.ownerDeviceName.size() <= 80
+        && data.ownerPublicKeyJwk is string && data.ownerPublicKeyJwk.size() >= 1 && data.ownerPublicKeyJwk.size() <= 1024
+        && data.cloudType is string && isValidShareCloudType(data.cloudType)
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 120
+        && data.recipientUid is string && data.recipientUid.size() <= 128
+        && data.itemCount is number && data.itemCount >= 0 && data.itemCount <= 10000
+        && data.totalBytes is number && data.totalBytes >= 0 && data.totalBytes <= 536870912000
+        && data.status is string && data.status in ['active', 'revoked']
+        && data.shareMode is string && data.shareMode in ['direct', 'link']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSharedItem(data, shareId, itemId) {
+      return data.id is string && data.id == itemId && isValidId(data.id)
+        && data.shareId is string && data.shareId == shareId && isValidId(data.shareId)
+        && data.ownerUid is string && isValidId(data.ownerUid)
+        && data.recipientUid is string && data.recipientUid.size() <= 128
+        && data.cloudType is string && isValidCloudType(data.cloudType)
+        && data.itemType is string && isValidItemType(data.itemType)
+        && data.encryptedMeta is string && data.encryptedMeta.size() >= 1 && data.encryptedMeta.size() <= 16384
+        && data.metaIv is string && data.metaIv.size() >= 1 && data.metaIv.size() <= 64
+        && data.wrappedKey is string && data.wrappedKey.size() >= 1 && data.wrappedKey.size() <= 1024
+        && data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 5368709120
+        && data.chunkCount is number && data.chunkCount >= 1 && data.chunkCount <= 200
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPairingCodeDoc(data, code) {
+      return data.code is string && data.code == code && isValidPairingCode(data.code)
+        && data.ownerUid is string && isValidId(data.ownerUid)
+        && data.deviceId is string && isValidId(data.deviceId)
+        && data.deviceName is string && data.deviceName.size() >= 1 && data.deviceName.size() <= 80
+        && data.deviceType is string && isValidDeviceType(data.deviceType)
+        && data.publicKeyJwk is string && data.publicKeyJwk.size() >= 1 && data.publicKeyJwk.size() <= 1024
+        && data.createdAt is timestamp
+        && data.expiresAt is timestamp;
+    }
+
+    // ─── /users/{userId} (Minimal Non-PII Directory) ────────────────────────
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isVerified() && isValidId(userId) && isOwnerUid(userId)
+        && isValidUserDirectory(incoming(), userId)
+        && incoming().keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && isOwnerUid(userId)
+        && isValidUserDirectory(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(userId) && isOwnerUid(userId);
+
+      // ─── /users/{userId}/private/{profileId} (PII Strictly Owner-Only) ───
+      match /private/{profileId} {
+        allow get: if isOwnerUid(userId) && isValidId(userId) && isValidId(profileId);
+        allow list: if isOwnerUid(userId);
+        allow create: if isVerified() && isValidId(userId) && isValidId(profileId) && isOwnerUid(userId)
+          && isValidUserPrivateProfile(incoming(), userId)
+          && incoming().keys().hasAll(['uid', 'email', 'defaultAutoDownload', 'vaultFingerprint', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['uid', 'email', 'defaultAutoDownload', 'vaultFingerprint', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(userId) && isValidId(profileId) && isOwnerUid(userId)
+          && isValidUserPrivateProfile(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'defaultAutoDownload', 'vaultFingerprint', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(userId) && isValidId(profileId) && isOwnerUid(userId);
+      }
+
+      // ─── /users/{userId}/devices/{deviceId} ────────────────────────────────
+      match /devices/{deviceId} {
+        allow get: if isOwnerUid(userId) && isValidId(userId) && isValidId(deviceId);
+        allow list: if isOwnerUid(userId);
+        allow create: if isVerified() && isValidId(userId) && isValidId(deviceId) && isOwnerUid(userId)
+          && isValidUserDevice(incoming(), userId, deviceId)
+          && incoming().keys().hasAll(['id', 'ownerUid', 'name', 'deviceType', 'publicKeyJwk', 'fingerprint', 'autoDownload', 'createdAt', 'lastSeenAt'])
+          && incoming().keys().hasOnly(['id', 'ownerUid', 'name', 'deviceType', 'publicKeyJwk', 'fingerprint', 'autoDownload', 'createdAt', 'lastSeenAt'])
+          && incoming().createdAt == request.time
+          && incoming().lastSeenAt == request.time;
+        allow update: if isVerified() && isValidId(userId) && isValidId(deviceId) && isOwnerUid(userId)
+          && isValidUserDevice(incoming(), userId, deviceId)
+          && incoming().id == existing().id
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().lastSeenAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'deviceType', 'publicKeyJwk', 'fingerprint', 'autoDownload', 'lastSeenAt']);
+        allow delete: if isVerified() && isValidId(userId) && isValidId(deviceId) && isOwnerUid(userId);
+      }
+
+      // ─── /users/{userId}/cloudItems/{itemId} (Receiving + Preserve Clouds) ─
+      match /cloudItems/{itemId} {
+        allow get: if isOwnerUid(userId) && isValidId(userId) && isValidId(itemId);
+        allow list: if isOwnerUid(userId) && resource.data.ownerUid == request.auth.uid;
+        allow create: if isVerified() && isValidId(userId) && isValidId(itemId) && isOwnerUid(userId)
+          && isValidCloudItem(incoming(), userId, itemId)
+          && incoming().keys().hasAll(['id', 'ownerUid', 'cloudType', 'itemType', 'encryptedMeta', 'metaIv', 'wrappedKey', 'keyAlgorithm', 'senderUid', 'senderDeviceId', 'sizeBytes', 'chunkCount', 'autoDownloaded', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['id', 'ownerUid', 'cloudType', 'itemType', 'encryptedMeta', 'metaIv', 'wrappedKey', 'keyAlgorithm', 'senderUid', 'senderDeviceId', 'senderPublicKeyJwk', 'sizeBytes', 'chunkCount', 'autoDownloaded', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(userId) && isValidId(itemId) && isOwnerUid(userId)
+          && isValidCloudItem(incoming(), userId, itemId)
+          && incoming().id == existing().id
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['cloudType', 'autoDownloaded', 'encryptedMeta', 'metaIv', 'wrappedKey', 'keyAlgorithm', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(userId) && isValidId(itemId) && isOwnerUid(userId);
+
+        // ─── /users/{userId}/cloudItems/{itemId}/chunks/{chunkId} ────────────
+        match /chunks/{chunkId} {
+          allow get: if isOwnerUid(userId) && isValidId(userId) && isValidId(itemId) && isValidId(chunkId);
+          allow list: if isOwnerUid(userId) && resource.data.ownerUid == request.auth.uid;
+          allow create: if isVerified() && isValidId(userId) && isValidId(itemId) && isValidId(chunkId) && isOwnerUid(userId)
+            && isValidChunk(incoming(), itemId, chunkId)
+            && incoming().ownerUid == userId
+            && incoming().keys().hasAll(['id', 'parentId', 'ownerUid', 'index', 'iv', 'ciphertext', 'createdAt'])
+            && incoming().keys().hasOnly(['id', 'parentId', 'ownerUid', 'index', 'iv', 'ciphertext', 'createdAt'])
+            && incoming().createdAt == request.time
+            && exists(/databases/$(database)/documents/users/$(userId)/cloudItems/$(itemId));
+          allow delete: if isVerified() && isValidId(userId) && isValidId(itemId) && isValidId(chunkId) && isOwnerUid(userId);
+        }
+      }
+    }
+
+    // ─── /pairedDevices/{pairId} ────────────────────────────────────────────
+    match /pairedDevices/{pairId} {
+      allow get: if isSignedIn() && isValidId(pairId)
+        && (existing().initiatorUid == request.auth.uid || existing().peerUid == request.auth.uid);
+      allow list: if isSignedIn()
+        && (resource.data.initiatorUid == request.auth.uid || resource.data.peerUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(pairId)
+        && isValidPairedDevice(incoming(), pairId)
+        && incoming().initiatorUid == request.auth.uid
+        && incoming().keys().hasAll(['id', 'initiatorUid', 'initiatorDeviceId', 'initiatorDeviceName', 'initiatorPublicKeyJwk', 'peerUid', 'peerDeviceId', 'peerDeviceName', 'peerPublicKeyJwk', 'autoDownloadEnabled', 'status', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['id', 'initiatorUid', 'initiatorDeviceId', 'initiatorDeviceName', 'initiatorPublicKeyJwk', 'peerUid', 'peerDeviceId', 'peerDeviceName', 'peerPublicKeyJwk', 'autoDownloadEnabled', 'status', 'createdAt', 'updatedAt'])
+        && incoming().status in ['pending', 'paired']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(pairId)
+        && isValidPairedDevice(incoming(), pairId)
+        && (existing().initiatorUid == request.auth.uid || existing().peerUid == request.auth.uid)
+        && existing().status != 'revoked'
+        && incoming().id == existing().id
+        && incoming().initiatorUid == existing().initiatorUid
+        && incoming().peerUid == existing().peerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().diff(existing()).affectedKeys().hasOnly(['autoDownloadEnabled', 'updatedAt'])) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(pairId)
+        && (existing().initiatorUid == request.auth.uid || existing().peerUid == request.auth.uid);
+    }
+
+    // ─── /transfers/{transferId} (Offline/Live Cross-Device Delivery) ───────
+    match /transfers/{transferId} {
+      allow get: if isSignedIn() && isValidId(transferId)
+        && (existing().senderUid == request.auth.uid || existing().recipientUid == request.auth.uid);
+      allow list: if isSignedIn()
+        && (resource.data.senderUid == request.auth.uid || resource.data.recipientUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(transferId)
+        && isValidTransfer(incoming(), transferId)
+        && incoming().senderUid == request.auth.uid
+        && incoming().status == 'queued'
+        && incoming().keys().hasAll(['id', 'senderUid', 'senderDeviceId', 'senderDeviceName', 'senderPublicKeyJwk', 'recipientUid', 'recipientDeviceId', 'itemType', 'encryptedMeta', 'metaIv', 'wrappedKey', 'sizeBytes', 'chunkCount', 'status', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['id', 'senderUid', 'senderDeviceId', 'senderDeviceName', 'senderPublicKeyJwk', 'recipientUid', 'recipientDeviceId', 'itemType', 'encryptedMeta', 'metaIv', 'wrappedKey', 'sizeBytes', 'chunkCount', 'status', 'createdAt', 'updatedAt'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(transferId)
+        && isValidTransfer(incoming(), transferId)
+        && existing().recipientUid == request.auth.uid
+        && existing().status != 'claimed'
+        && incoming().id == existing().id
+        && incoming().senderUid == existing().senderUid
+        && incoming().recipientUid == existing().recipientUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(transferId)
+        && (existing().senderUid == request.auth.uid || existing().recipientUid == request.auth.uid);
+
+      match /chunks/{chunkId} {
+        allow get: if isSignedIn() && isValidId(transferId) && isValidId(chunkId)
+          && (
+            get(/databases/$(database)/documents/transfers/$(transferId)).data.senderUid == request.auth.uid ||
+            get(/databases/$(database)/documents/transfers/$(transferId)).data.recipientUid == request.auth.uid
+          );
+        allow list: if isSignedIn() && isValidId(transferId)
+          && (
+            get(/databases/$(database)/documents/transfers/$(transferId)).data.senderUid == request.auth.uid ||
+            get(/databases/$(database)/documents/transfers/$(transferId)).data.recipientUid == request.auth.uid
+          );
+        allow create: if isVerified() && isValidId(transferId) && isValidId(chunkId)
+          && isValidChunk(incoming(), transferId, chunkId)
+          && incoming().ownerUid == request.auth.uid
+          && incoming().keys().hasAll(['id', 'parentId', 'ownerUid', 'index', 'iv', 'ciphertext', 'createdAt'])
+          && incoming().keys().hasOnly(['id', 'parentId', 'ownerUid', 'index', 'iv', 'ciphertext', 'createdAt'])
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/transfers/$(transferId)).data.senderUid == request.auth.uid;
+        allow delete: if isVerified() && isValidId(transferId) && isValidId(chunkId)
+          && (
+            get(/databases/$(database)/documents/transfers/$(transferId)).data.senderUid == request.auth.uid ||
+            get(/databases/$(database)/documents/transfers/$(transferId)).data.recipientUid == request.auth.uid
+          );
+      }
+    }
+
+    // ─── /cloudShares/{shareId} (Share Receiving & Preserve Clouds) ──────────
+    match /cloudShares/{shareId} {
+      allow get: if isSignedIn() && isValidId(shareId)
+        && (
+          existing().ownerUid == request.auth.uid ||
+          existing().recipientUid == request.auth.uid ||
+          (existing().shareMode == 'link' && existing().status == 'active')
+        );
+      allow list: if isSignedIn()
+        && (resource.data.ownerUid == request.auth.uid || resource.data.recipientUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(shareId)
+        && isValidCloudShare(incoming(), shareId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().keys().hasAll(['id', 'ownerUid', 'ownerDeviceId', 'ownerDeviceName', 'ownerPublicKeyJwk', 'cloudType', 'label', 'recipientUid', 'itemCount', 'totalBytes', 'status', 'shareMode', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['id', 'ownerUid', 'ownerDeviceId', 'ownerDeviceName', 'ownerPublicKeyJwk', 'cloudType', 'label', 'recipientUid', 'itemCount', 'totalBytes', 'status', 'shareMode', 'createdAt', 'updatedAt'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(shareId)
+        && isValidCloudShare(incoming(), shareId)
+        && existing().ownerUid == request.auth.uid
+        && existing().status != 'revoked'
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'itemCount', 'totalBytes', 'status', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(shareId) && existing().ownerUid == request.auth.uid;
+
+      match /items/{itemId} {
+        allow get: if isSignedIn() && isValidId(shareId) && isValidId(itemId)
+          && (
+            get(/databases/$(database)/documents/cloudShares/$(shareId)).data.ownerUid == request.auth.uid ||
+            get(/databases/$(database)/documents/cloudShares/$(shareId)).data.recipientUid == request.auth.uid ||
+            (get(/databases/$(database)/documents/cloudShares/$(shareId)).data.shareMode == 'link' && get(/databases/$(database)/documents/cloudShares/$(shareId)).data.status == 'active')
+          );
+        allow list: if isSignedIn() && isValidId(shareId)
+          && (
+            get(/databases/$(database)/documents/cloudShares/$(shareId)).data.ownerUid == request.auth.uid ||
+            get(/databases/$(database)/documents/cloudShares/$(shareId)).data.recipientUid == request.auth.uid ||
+            (get(/databases/$(database)/documents/cloudShares/$(shareId)).data.shareMode == 'link' && get(/databases/$(database)/documents/cloudShares/$(shareId)).data.status == 'active')
+          );
+        allow create: if isVerified() && isValidId(shareId) && isValidId(itemId)
+          && isValidSharedItem(incoming(), shareId, itemId)
+          && incoming().ownerUid == request.auth.uid
+          && incoming().keys().hasAll(['id', 'shareId', 'ownerUid', 'recipientUid', 'cloudType', 'itemType', 'encryptedMeta', 'metaIv', 'wrappedKey', 'sizeBytes', 'chunkCount', 'createdAt'])
+          && incoming().keys().hasOnly(['id', 'shareId', 'ownerUid', 'recipientUid', 'cloudType', 'itemType', 'encryptedMeta', 'metaIv', 'wrappedKey', 'sizeBytes', 'chunkCount', 'createdAt'])
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/cloudShares/$(shareId)).data.ownerUid == request.auth.uid;
+        allow delete: if isVerified() && isValidId(shareId) && isValidId(itemId)
+          && get(/databases/$(database)/documents/cloudShares/$(shareId)).data.ownerUid == request.auth.uid;
+
+        match /chunks/{chunkId} {
+          allow get: if isSignedIn() && isValidId(shareId) && isValidId(itemId) && isValidId(chunkId)
+            && (
+              get(/databases/$(database)/documents/cloudShares/$(shareId)).data.ownerUid == request.auth.uid ||
+              get(/databases/$(database)/documents/cloudShares/$(shareId)).data.recipientUid == request.auth.uid ||
+              (get(/databases/$(database)/documents/cloudShares/$(shareId)).data.shareMode == 'link' && get(/databases/$(database)/documents/cloudShares/$(shareId)).data.status == 'active')
+            );
+          allow list: if isSignedIn() && isValidId(shareId) && isValidId(itemId)
+            && (
+              get(/databases/$(database)/documents/cloudShares/$(shareId)).data.ownerUid == request.auth.uid ||
+              get(/databases/$(database)/documents/cloudShares/$(shareId)).data.recipientUid == request.auth.uid ||
+              (get(/databases/$(database)/documents/cloudShares/$(shareId)).data.shareMode == 'link' && get(/databases/$(database)/documents/cloudShares/$(shareId)).data.status == 'active')
+            );
+          allow create: if isVerified() && isValidId(shareId) && isValidId(itemId) && isValidId(chunkId)
+            && isValidChunk(incoming(), itemId, chunkId)
+            && incoming().ownerUid == request.auth.uid
+            && incoming().keys().hasAll(['id', 'parentId', 'ownerUid', 'index', 'iv', 'ciphertext', 'createdAt'])
+            && incoming().keys().hasOnly(['id', 'parentId', 'ownerUid', 'index', 'iv', 'ciphertext', 'createdAt'])
+            && incoming().createdAt == request.time
+            && get(/databases/$(database)/documents/cloudShares/$(shareId)).data.ownerUid == request.auth.uid;
+          allow delete: if isVerified() && isValidId(shareId) && isValidId(itemId) && isValidId(chunkId)
+            && get(/databases/$(database)/documents/cloudShares/$(shareId)).data.ownerUid == request.auth.uid;
+        }
+      }
+    }
+
+    // ─── /pairingCodes/{code} (Public-Key Handshake Lookup) ──────────────────
+    match /pairingCodes/{code} {
+      allow get: if isSignedIn() && isValidPairingCode(code);
+      allow list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create: if isVerified() && isValidPairingCode(code)
+        && isValidPairingCodeDoc(incoming(), code)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().keys().hasAll(['code', 'ownerUid', 'deviceId', 'deviceName', 'deviceType', 'publicKeyJwk', 'createdAt', 'expiresAt'])
+        && incoming().keys().hasOnly(['code', 'ownerUid', 'deviceId', 'deviceName', 'deviceType', 'publicKeyJwk', 'createdAt', 'expiresAt'])
+        && incoming().createdAt == request.time;
+      allow delete: if isVerified() && isValidPairingCode(code) && existing().ownerUid == request.auth.uid;
+    }
+  }
+}
